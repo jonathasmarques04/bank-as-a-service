@@ -91,8 +91,6 @@ JWT_EXPIRES_IN="24h"
 # BANK_API_URL="https://api.bankprovider.com"
 ```
 
-> ⚠️ **Security Warning**: In production, always use a strong, randomly generated JWT_SECRET and never commit it to version control.
-
 ## Running the app
 
 ```bash
@@ -314,10 +312,6 @@ curl -X GET http://localhost:3000/users \
 The database is seeded with test users (password: `password123`):
 - **john.doe@example.com** - John Doe
 - **jane.smith@example.com** - Jane Smith
-
-### 📖 Complete API Testing Guide
-
-For detailed API testing examples, including curl commands and Postman setup, see: **[API_TESTING.md](./API_TESTING.md)**
 
 ## Development
 
