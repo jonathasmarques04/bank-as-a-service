@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model for BaaS platform users
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  password        String // Encrypted password for authentication
+  firstName       String
+  lastName        String
+  phoneNumber     String?
+  cpfCnpj         String? // CPF/CNPJ for Asaas integration
+  asaasCustomerId String? // ID do cliente no Asaas
+  isActive        Boolean   @default(true)
+  role            String    @default("user") // user, admin, etc.
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Banking relationships
+  accounts     Account[]
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+// Bank model to represent connected banking institutions
+model Bank {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique // Bank routing code
+  country   String
+  apiUrl    String? // API endpoint for bank integration
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Banking relationships
+  accounts Account[]
+
+  @@map("banks")
+}
+
+// Account model for user bank accounts
+model Account {
+  id            String      @id @default(cuid())
+  accountNumber String
+  accountType   AccountType
+  balance       Decimal     @default(0.00)
+  currency      String      @default("USD")
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relationships
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+  bankId String
+  bank   Bank   @relation(fields: [bankId], references: [id])
+
+  // Account transactions
+  fromTransactions Transaction[] @relation("FromAccount")
+  toTransactions   Transaction[] @relation("ToAccount")
+
+  @@unique([accountNumber, bankId])
+  @@map("accounts")
+}
+
+// Transaction model for financial transactions
+model Transaction {
+  id                String            @id @default(cuid())
+  amount            Decimal
+  currency          String            @default("BRL")
+  description       String?
+  reference         String?           @unique
+  status            TransactionStatus @default(PENDING)
+  transactionType   TransactionType
+  externalReference String? // ID da transação no provedor externo
+  paymentMethod     String? // PIX, BOLETO, CREDIT_CARD, etc.
+  dueDate           DateTime? // Data de vencimento para cobranças
+  paymentDate       DateTime? // Data efetiva do pagamento
+
+  // Campos para retentativa transparente
+  primaryGateway PaymentGateway? // Gateway que processou com sucesso
+  attemptCount   Int             @default(0) // Número de tentativas feitas
+  lastAttemptAt  DateTime? // Última tentativa de processamento
+  processingTime Int? // Tempo total de processamento em ms
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  processedAt DateTime?
+
+  // User relationship
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  // Account relationships
+  fromAccountId String?
+  fromAccount   Account? @relation("FromAccount", fields: [fromAccountId], references: [id])
+  toAccountId   String?
+  toAccount     Account? @relation("ToAccount", fields: [toAccountId], references: [id])
+
+  // Payment attempts (retentativa transparente)
+  paymentAttempts PaymentAttempt[]
+
+  @@map("transactions")
+}
+
+// API Integration logs for banking services
+model ApiLog {
+  id         String   @id @default(cuid())
+  endpoint   String
+  method     String
+  statusCode Int
+  response   Json?
+  error      String?
+  duration   Int? // in milliseconds
+  bankId     String?
+  createdAt  DateTime @default(now())
+
+  @@map("api_logs")
+}
+
+// Payment attempts for transparent retry tracking
+model PaymentAttempt {
+  id               String         @id @default(cuid())
+  transactionId    String
+  transaction      Transaction    @relation(fields: [transactionId], references: [id])
+  gateway          PaymentGateway
+  attemptNumber    Int
+  success          Boolean
+  errorType        String? // PaymentErrorType
+  errorMessage     String?
+  responseTime     Int // Response time in milliseconds
+  gatewayPaymentId String? // ID do pagamento no gateway
+  attemptedAt      DateTime       @default(now())
+
+  @@map("payment_attempts")
+}
+
+// Enums
+enum AccountType {
+  CHECKING
+  SAVINGS
+  CREDIT
+  INVESTMENT
+
+  @@map("account_type")
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+  DISPUTED
+  REFUND_REQUESTED
+  REFUND_IN_PROGRESS
+
+  @@map("transaction_status")
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER
+  PAYMENT
+  REFUND
+  PIX_PAYMENT
+  BOLETO_PAYMENT
+  CREDIT_CARD_PAYMENT
+  DEBIT_CARD_PAYMENT
+
+  @@map("transaction_type")
+}
+
+enum PaymentGateway {
+  ASAAS
+  MERCADO_PAGO
+  PAGARME
+  STRIPE
+  PAYPAL
+  CIELO
+  REDE
+  GETNET
+
+  @@map("payment_gateway")
+}
